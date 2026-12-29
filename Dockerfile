@@ -18,9 +18,7 @@ WORKDIR /app
 COPY CMakeLists.txt build.sh ./
 COPY src/ ./src/
 
-RUN chmod +x build.sh
-
-RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-    && cmake --build build --parallel
+RUN chmod +x ./build.sh
+RUN ./build.sh
 
 CMD ["./build/aes-app"]
