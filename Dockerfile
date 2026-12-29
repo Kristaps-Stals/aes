@@ -17,6 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY CMakeLists.txt build.sh ./
 COPY src/ ./src/
+COPY example_files/ ./example_files/
 
 RUN chmod +x ./build.sh
 RUN ./build.sh

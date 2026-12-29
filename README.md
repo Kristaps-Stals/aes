@@ -1,3 +1,5 @@
+Kristaps Štāls, ks23121
+
 # AES app docker container
 
 ## Windows 10
