@@ -25,12 +25,12 @@ uint8_t hex_to_byte(char a, char b) {
     uint8_t ans = 0;
     if (a >= '0' && a <= '9') {
         ans += 16*(a-'0');
-    } else {
+    } else if (a >= 'a' && a <= 'f') {
         ans += 16*(10+a-'a');
     }
     if (b >= '0' && b <= '9') {
         ans += b-'0';
-    } else {
+    } else if (b >= 'a' && a <= 'f') {
         ans += 10+b-'a';
     }
     return ans;

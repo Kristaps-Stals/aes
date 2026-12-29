@@ -40,39 +40,62 @@ private:
     }
 
     void encrypt() {
-        auto plaintext_opt = plaintext_section->get_input_text_in_format(TextFormat::Hex);
+        auto plaintext_opt = plaintext_section->get_input_text_in_format(Hex);
         if (!plaintext_opt.has_value()) return;
         std::string plaintext = plaintext_opt.value();
         
-        auto key_opt = key_section->get_input_text_in_format(TextFormat::Hex);
+        auto key_opt = key_section->get_input_text_in_format(Hex);
         if (!key_opt.has_value()) return;
         std::string key = key_opt.value();
 
-        std::string cyhertext;
+        std::string ciphertext;
         try {
-            cyhertext = aes_encrypt(plaintext, key, get_current_key_size(), get_current_padding_mode());
+            switch (get_current_cipher_mode()) {
+                case ECB:
+                    ciphertext = aes_encrypt(plaintext, key, get_current_key_size(), get_current_padding_mode());
+                    break;
+                case CBC: {
+                    auto iv_opt = initialization_vector_section->get_input_text_in_format(Hex);
+                    if (!iv_opt.has_value()) return;
+                    std::string iv = iv_opt.value();
+                    ciphertext = aes_cbc_encrypt(plaintext, key, iv, get_current_key_size(), get_current_padding_mode());
+                    break;
+                }
+                default:
+                    throw std::runtime_error("Cipher mode not implemented");
+            }
         } catch (const std::runtime_error &e){
             std::string error_msg = e.what();
             QMessageBox::critical(window(), "Error", QString::fromStdString("Failed to encrypt: " + error_msg));
             return;
         }
 
-        if (!ciphertext_section->write_input_text_in_format(cyhertext, TextFormat::Hex)) return;
+        if (!ciphertext_section->write_input_text_in_format(ciphertext, Hex)) return;
         QMessageBox::information(window(), "Success", "Data successfully encrypted!");
     }
 
     void decrypt() {
-        auto ciphertext_opt = ciphertext_section->get_input_text_in_format(TextFormat::Hex);
+        auto ciphertext_opt = ciphertext_section->get_input_text_in_format(Hex);
         if (!ciphertext_opt.has_value()) return;
         std::string ciphertext = ciphertext_opt.value();
 
-        auto key_opt = key_section->get_input_text_in_format(TextFormat::Hex);
+        auto key_opt = key_section->get_input_text_in_format(Hex);
         if (!key_opt.has_value()) return;
         std::string key = key_opt.value();
         std::string plaintext;
 
         try {
-            plaintext = aes_decrypt(ciphertext, key, get_current_key_size(), get_current_padding_mode());
+            switch (get_current_cipher_mode()) {
+                case ECB:
+                    plaintext = aes_decrypt(ciphertext, key, get_current_key_size(), get_current_padding_mode());
+                    break;
+                case CBC:
+                    plaintext = aes_cbc_decrypt(ciphertext, key, get_current_key_size(), get_current_padding_mode());
+                    break;
+                default:
+                    throw std::runtime_error("Cipher mode not implemeneted");
+            }
+            
         } catch (const std::runtime_error &e){
             std::string error_msg = e.what();
             QMessageBox::critical(window(), "Error", QString::fromStdString("Failed to decrypt: " + error_msg));
@@ -274,7 +297,6 @@ public:
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
     MainSectionWidget window;
-
     window.setWindowTitle("AES app");
     window.resize(1000, 800);
     window.show();

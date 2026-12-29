@@ -83,3 +83,5 @@ int key_size_to_key_size_bits(KeySize type);
 
 std::string aes_encrypt(std::string plaintext_ascii, std::string key_hex, KeySize key_size, PaddingMode padding_mode);
 std::string aes_decrypt(std::string ciphertext_hex, std::string key_hex, KeySize key_size, PaddingMode padding_mode);
+std::string aes_cbc_encrypt(std::string plaintext_hex, std::string key_hex, std::string init_vector_hex, KeySize key_size, PaddingMode padding_mode);
+std::string aes_cbc_decrypt(std::string ciphertext_hex, std::string key_hex, KeySize key_size, PaddingMode padding_mode);

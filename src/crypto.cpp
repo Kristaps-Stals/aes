@@ -201,18 +201,18 @@ vv_uint8_t cipher_block(const vv_uint8_t &in, const vector<uint32_t> &w, KeySize
     
     vv_uint8_t state = in;
     
-    add_round_key(state, vector<uint>(w.begin(), w.begin()+NB));
+    add_round_key(state, vector<uint32_t>(w.begin(), w.begin()+NB));
 
     for (int round = 1; round < nr; round++) {
         sub_bytes(state);
         shift_rows(state);
         mix_columns(state);
-        add_round_key(state, vector<uint>(w.begin()+round*NB, w.begin()+(round+1)*NB));
+        add_round_key(state, vector<uint32_t>(w.begin()+round*NB, w.begin()+(round+1)*NB));
     }
 
     sub_bytes(state);
     shift_rows(state);
-    add_round_key(state, vector<uint>(w.begin()+nr*NB, w.begin()+(nr+1)*NB));
+    add_round_key(state, vector<uint32_t>(w.begin()+nr*NB, w.begin()+(nr+1)*NB));
 
     return state;
 }
@@ -225,18 +225,18 @@ vv_uint8_t inv_cipher_block(const vv_uint8_t &in, const vector<uint32_t> &w, Key
     
     vv_uint8_t state = in;
     
-    add_round_key(state, vector<uint>(w.begin()+nr*NB, w.begin()+(nr+1)*NB));
+    add_round_key(state, vector<uint32_t>(w.begin()+nr*NB, w.begin()+(nr+1)*NB));
 
     for (int round = nr-1; round >= 1; round--) {
         inv_shift_rows(state);
         inv_sub_bytes(state);
-        add_round_key(state, vector<uint>(w.begin()+round*NB, w.begin()+(round+1)*NB));
+        add_round_key(state, vector<uint32_t>(w.begin()+round*NB, w.begin()+(round+1)*NB));
         inv_mix_columns(state);
     }
 
     inv_shift_rows(state);
     inv_sub_bytes(state);
-    add_round_key(state, vector<uint>(w.begin(), w.begin()+NB));
+    add_round_key(state, vector<uint32_t>(w.begin(), w.begin()+NB));
 
     return state;
 }
@@ -340,6 +340,9 @@ void remove_pkcs7_padding(string &text_ascii) {
         throw runtime_error("Cannot remove pkcs7 padding from empty string");
     }
     int padding_len = text_ascii.back();
+    if (padding_len > text_ascii.size()) {
+        throw runtime_error("Message contains invalid pkcs7 padding");
+    }
     for (int i = 0; i < padding_len; i++) {
         if (text_ascii.back() != padding_len) {
             throw runtime_error("Message contains invalid pkcs7 padding");
@@ -371,17 +374,19 @@ void remove_padding(string &text_ascii, PaddingMode padding_mode) {
 }
 
 string aes_encrypt(string plaintext_hex, string key_hex, KeySize key_size, PaddingMode padding_mode) {
+    int block_size = 2*4*NB;
+    
     string plaintext_ascii = convert_text_formats(plaintext_hex, Hex, ASCII);
     add_padding(plaintext_ascii, padding_mode);
     plaintext_hex = convert_text_formats(plaintext_ascii, ASCII, Hex);
 
-    if (plaintext_hex.size() % (2*4*NB) != 0) {
+    if (plaintext_hex.size() % block_size != 0) {
         throw runtime_error("Plaintext length is not divisible into blocks");
     }
 
     vector<uint32_t> key = key_expansion(hex_string_to_key(key_hex, key_size), key_size);
     string ciphertext_hex;
-    int block_size = 2*4*NB;
+    
 
     for (int block = 0; block_size*block < plaintext_hex.size(); block++) {
         vv_uint8_t state = hex_string_to_state(string(plaintext_hex.begin()+block*block_size, plaintext_hex.begin()+(block+1)*block_size));   
@@ -393,13 +398,14 @@ string aes_encrypt(string plaintext_hex, string key_hex, KeySize key_size, Paddi
 }
 
 string aes_decrypt(string ciphertext_hex, string key_hex, KeySize key_size, PaddingMode padding_mode) {
-    if (ciphertext_hex.size() % (2*4*NB) != 0) {
+    int block_size = 2*4*NB;
+    
+    if (ciphertext_hex.size() % block_size != 0) {
         throw runtime_error("Ciphertext length is not divisible into blocks");
     }
 
     vector<uint32_t> key = key_expansion(hex_string_to_key(key_hex, key_size), key_size);
     string plaintext_hex;
-    int block_size = 2*4*NB;
 
     for (int block = 0; block_size*block < ciphertext_hex.size(); block++) {
         vv_uint8_t encrypted_state = hex_string_to_state(string(ciphertext_hex.begin()+block*block_size, ciphertext_hex.begin()+(block+1)*block_size));   
@@ -412,13 +418,77 @@ string aes_decrypt(string ciphertext_hex, string key_hex, KeySize key_size, Padd
     return convert_text_formats(plaintext_ascii, ASCII, Hex);;
 }
 
-// string aes_cbc_encrypt(string plaintext, string key, string init_vector, KeySize key_size, PaddingMode padding_mode) {
+string aes_cbc_encrypt(string plaintext_hex, string key_hex, string init_vector_hex, KeySize key_size, PaddingMode padding_mode) {
+    int block_size = 2*4*NB;
+    
+    string plaintext_ascii = convert_text_formats(plaintext_hex, Hex, ASCII);
+    add_padding(plaintext_ascii, padding_mode);
+    plaintext_hex = convert_text_formats(plaintext_ascii, ASCII, Hex);
 
-// }
+    if (plaintext_hex.size() % block_size != 0) {
+        throw runtime_error("Plaintext length is not divisible into blocks");
+    }
 
-// string aes_cbc_decrypt(string plaintext, string key, KeySize key_size, PaddingMode padding_mode) {
+    vector<uint32_t> key = key_expansion(hex_string_to_key(key_hex, key_size), key_size);
+    string ciphertext_hex = init_vector_hex;
 
-// }
+    if (init_vector_hex.size() != block_size) {
+        throw runtime_error("Initialization vector is of incorrect size");
+    }
+
+    vv_uint8_t previous_state = hex_string_to_state(init_vector_hex);
+
+    for (int block = 0; block_size*block < plaintext_hex.size(); block++) {
+        vv_uint8_t state = hex_string_to_state(string(plaintext_hex.begin()+block*block_size, plaintext_hex.begin()+(block+1)*block_size));
+        for (int row = 0; row < 4; row++) {
+            for (int col = 0; col < NB; col++) {
+                state[row][col] ^= previous_state[row][col];
+            }
+        }
+        vv_uint8_t encrypted_state = cipher_block(state, key, key_size);
+        ciphertext_hex += state_to_hex_string(encrypted_state);
+        previous_state = encrypted_state;
+    }
+
+    return ciphertext_hex;
+}
+
+string aes_cbc_decrypt(string ciphertext_hex, string key_hex, KeySize key_size, PaddingMode padding_mode) {
+    int block_size = 2*4*NB;
+
+    if (ciphertext_hex.size() < block_size) {
+        throw runtime_error("Ciphertext is too short, can't extract initialization vector");
+    }
+
+    // extract IV
+    string init_vector_hex = string(ciphertext_hex.begin(), ciphertext_hex.begin()+block_size);
+    ciphertext_hex = string(ciphertext_hex.begin()+block_size, ciphertext_hex.end());
+
+    if (ciphertext_hex.size() % block_size != 0) {
+        throw runtime_error("Ciphertext length is not divisible into blocks");
+    }
+
+    vector<uint32_t> key = key_expansion(hex_string_to_key(key_hex, key_size), key_size);
+    string plaintext_hex;
+
+    vv_uint8_t previous_state = hex_string_to_state(init_vector_hex);
+    
+    for (int block = 0; block_size*block < ciphertext_hex.size(); block++) {
+        vv_uint8_t encrypted_state = hex_string_to_state(string(ciphertext_hex.begin()+block*block_size, ciphertext_hex.begin()+(block+1)*block_size));   
+        vv_uint8_t state = inv_cipher_block(encrypted_state, key, key_size);
+        for (int row = 0; row < 4; row++) {
+            for (int col = 0; col < NB; col++) {
+                state[row][col] ^= previous_state[row][col];
+            }
+        }
+        plaintext_hex += state_to_hex_string(state);
+        previous_state = encrypted_state;
+    }
+
+    string plaintext_ascii = convert_text_formats(plaintext_hex, Hex, ASCII);
+    remove_padding(plaintext_ascii, padding_mode);
+    return convert_text_formats(plaintext_ascii, ASCII, Hex);
+}
 
 // int main() {
 
